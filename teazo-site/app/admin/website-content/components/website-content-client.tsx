@@ -78,7 +78,7 @@ export default function WebsiteContentClient({
 
   const [openSection, setOpenSection] = useState<SectionId | null>(initialSection);
   const [pendingDelete, setPendingDelete] = useState<{
-    collection: "socialLinks" | "holidays"; id: string; name: string;
+    collection: "socialLinks" | "deliveryLinks" | "holidays"; id: string; name: string;
   } | null>(null);
   const sectionRefs = useRef<
     Partial<Record<SectionId, HTMLDivElement | null>>
@@ -284,7 +284,8 @@ export default function WebsiteContentClient({
             setRef={setSectionRef("delivery")}
             onUpdateLink={updateDeliveryLink}
             onAddLink={addDeliveryLink}
-            onRemoveLink={removeDeliveryLink}
+            onRemoveLink={(id) => setPendingDelete({ collection: "deliveryLinks", id,
+              name: content.deliveryLinks?.find((entry) => entry.id === id)?.label || "this delivery link" })}
             onBlur={() => flushPatch()}
           />
 
@@ -333,8 +334,13 @@ export default function WebsiteContentClient({
         onReload={() => window.location.reload()}
         onCancel={() => setPendingDelete(null)}
         onConfirm={async () => {
-          const error = await (pendingDelete.collection === "socialLinks"
-            ? removeSocialLink(pendingDelete.id) : removeHoliday(pendingDelete.id));
+          const error = await (
+            pendingDelete.collection === "socialLinks"
+              ? removeSocialLink(pendingDelete.id)
+              : pendingDelete.collection === "deliveryLinks"
+                ? removeDeliveryLink(pendingDelete.id)
+                : removeHoliday(pendingDelete.id)
+          );
           if (!error) setPendingDelete(null);
           return error;
         }}>
