@@ -960,3 +960,261 @@ describe("delivery hook tests", () => {
       });
   });
 });
+
+describe("confirmed delivery deletion persistence", () => {
+  const firstPlatform = {
+    id: "delivery-one",
+    label: "First Delivery",
+    icon: "",
+    url: "https://example.com/first",
+    enabled: true,
+  };
+
+  const secondPlatform = {
+    id: "delivery-two",
+    label: "Second Delivery",
+    icon: "",
+    url: "https://example.com/second",
+    enabled: true,
+  };
+
+  const fetchMock = vi.fn<typeof fetch>();
+
+  function contentRequests() {
+    return fetchMock.mock.calls.filter(
+      ([url]) => url === "/api/website-content",
+    );
+  }
+
+  async function setup() {
+    const initialContent = {
+      ...makeContent(),
+      deliveryLinks: [firstPlatform, secondPlatform],
+    };
+
+    const hook = renderHook(() => useWebsiteContent(initialContent));
+
+    await waitFor(() => {
+      expect(hook.result.current.carousel.carouselReady).toBe(true);
+    });
+
+    vi.useFakeTimers();
+
+    return hook;
+  }
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+
+    fetchMock.mockImplementation(async (url) => {
+      if (url === "/api/admin/website-content/carousel") {
+        return Response.json({ success: true, images: [] });
+      }
+
+      if (url === "/api/website-content") {
+        return Response.json({ success: true });
+      }
+
+      throw new Error(`Unexpected request: ${String(url)}`);
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  // Do not update the visible collection until persistence succeeds.
+  it("keeps the selected link visible while deletion is pending", async () => {
+    const { result } = await setup();
+
+    let finish!: (response: Response) => void;
+
+    fetchMock.mockReturnValueOnce(
+      new Promise<Response>((resolve) => { finish = resolve; }),
+    );
+
+    let deletion!: Promise<string | null>;
+
+    act(() => {
+      deletion = result.current.removeDeliveryLink(secondPlatform.id);
+    });
+
+    expect(result.current.isDeleting).toBe(true);
+    expect(result.current.content.deliveryLinks).toEqual([
+      firstPlatform,
+      secondPlatform,
+    ]);
+
+    await act(async () => {
+      finish(Response.json({ success: true }));
+      expect(await deletion).toBeNull();
+    });
+
+    expect(result.current.isDeleting).toBe(false);
+    expect(result.current.content.deliveryLinks).toEqual([firstPlatform]);
+    expect(result.current.hasUnsavedEdits).toBe(false);
+    expect(contentRequests()).toHaveLength(1);
+  });
+
+  // Guard against a second deletion while the first is still pending.
+  it("rejects concurrent delivery deletion requests", async () => {
+    const { result } = await setup();
+
+    let finish!: (response: Response) => void;
+
+    fetchMock.mockReturnValueOnce(
+      new Promise<Response>((resolve) => { finish = resolve; }),
+    );
+
+    let deletion!: Promise<string | null>;
+
+    act(() => {
+      deletion = result.current.removeDeliveryLink(secondPlatform.id);
+    });
+
+    await act(async () => {
+      expect(
+        await result.current.removeDeliveryLink(firstPlatform.id),
+      ).toBe("A deletion is already in progress.");
+    });
+
+    expect(contentRequests()).toHaveLength(1);
+
+    await act(async () => {
+      finish(Response.json({ success: true }));
+      expect(await deletion).toBeNull();
+    });
+
+    expect(result.current.content.deliveryLinks).toEqual([firstPlatform]);
+  });
+
+  // A failed deletion must not remain queued for an automatic retry.
+  it("retains the link after failure and does not retry on unload or blur", async () => {
+    const { result } = await setup();
+
+    fetchMock.mockResolvedValueOnce(
+      Response.json(
+        { error: "Delivery storage unavailable" },
+        { status: 503 },
+      ),
+    );
+
+    await act(async () => {
+      expect(
+        await result.current.removeDeliveryLink(secondPlatform.id),
+      ).toBe("The delivery link could not be deleted. Please try again.");
+    });
+
+    expect(result.current.content.deliveryLinks).toEqual([
+      firstPlatform,
+      secondPlatform,
+    ]);
+
+    expect(result.current.isDeleting).toBe(false);
+    expect(contentRequests()).toHaveLength(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+      window.dispatchEvent(new Event("beforeunload"));
+      await result.current.flushPatch();
+    });
+
+    expect(contentRequests()).toHaveLength(1);
+    expect(result.current.content.deliveryLinks).toHaveLength(2);
+  });
+
+  // The administrator can deliberately retry a confirmed failed deletion.
+  it("allows an explicit retry after a rejected delivery deletion", async () => {
+    const { result } = await setup();
+
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ error: "Storage unavailable" }, { status: 503 }),
+    );
+
+    await act(async () => {
+      expect(
+        await result.current.removeDeliveryLink(secondPlatform.id),
+      ).not.toBeNull();
+    });
+
+    expect(result.current.content.deliveryLinks).toHaveLength(2);
+
+    await act(async () => {
+      expect(
+        await result.current.removeDeliveryLink(secondPlatform.id),
+      ).toBeNull();
+    });
+
+    expect(result.current.content.deliveryLinks).toEqual([firstPlatform]);
+    expect(contentRequests()).toHaveLength(2);
+    expect(result.current.hasUnsavedEdits).toBe(false);
+  });
+
+  // A lost response may conceal a committed database change.
+  // Require reconciliation instead of blindly submitting another deletion.
+  it("requires reload after an unconfirmed network deletion", async () => {
+    const { result } = await setup();
+
+    fetchMock.mockRejectedValueOnce(new TypeError("Connection lost"));
+
+    await act(async () => {
+      expect(
+        await result.current.removeDeliveryLink(secondPlatform.id),
+      ).toContain("Reload this page");
+    });
+
+    expect(result.current.content.deliveryLinks).toHaveLength(2);
+    expect(contentRequests()).toHaveLength(1);
+
+    await act(async () => {
+      expect(
+        await result.current.removeDeliveryLink(secondPlatform.id),
+      ).toContain("Reload this page");
+    });
+
+    expect(contentRequests()).toHaveLength(1);
+  });
+
+  // A failed deletion must not overwrite an earlier valid queued edit.
+  it("preserves an earlier queued delivery edit after deletion fails", async () => {
+    const { result } = await setup();
+
+    act(() => {
+      result.current.updateDeliveryLink(firstPlatform.id, {
+        label: "Updated Delivery",
+      });
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ error: "Storage unavailable" }, { status: 503 }),
+    );
+
+    await act(async () => {
+      expect(
+        await result.current.removeDeliveryLink(secondPlatform.id),
+      ).not.toBeNull();
+    });
+
+    await act(async () => {
+      expect(await result.current.flushPatch()).toBe(true);
+    });
+
+    const requests = contentRequests();
+
+    expect(requests).toHaveLength(2);
+
+    expect(JSON.parse(String(requests[1][1]?.body))).toEqual({
+      deliveryLinks: [
+        { ...firstPlatform, label: "Updated Delivery" },
+        secondPlatform,
+      ],
+    });
+
+    expect(result.current.content.deliveryLinks).toHaveLength(2);
+    expect(result.current.hasUnsavedEdits).toBe(false);
+  });
+});

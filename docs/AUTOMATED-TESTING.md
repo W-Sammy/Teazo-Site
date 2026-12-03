@@ -175,7 +175,7 @@ The browser suite covers administrator authentication and account management, pu
 
 ## 3. Running automated tests
 
-All commands in this section are run from `teazo-site/`.
+All application testing commands in this section are run from `teazo-site/`, unless otherwise specified.
 
 ### Run the complete Vitest suite
 
@@ -259,16 +259,6 @@ For a React component test:
 npm test -- app/admin/events/components/event-form.test.tsx
 ```
 
-### Run Delivery and Static Menu Vitest tests
-
-The public Delivery, Static Menu, and administrator Delivery tests are distributed across multiple directories. The following PowerShell-compatible command runs all nine affected Vitest files, including existing website-content assertions in those files:
-
-```powershell
-npx vitest run "app/(site)/delivery/page.test.tsx" "app/(site)/static-menu/page.test.tsx" "app/(site)/static-menu/static-menu-content.test.ts" "app/admin/website-content/components/sections/delivery-section.test.tsx" "app/admin/website-content/handlers/use-website-content.test.tsx" "app/api/website-content/route.test.ts" "app/lib/website-content-delivery.test.ts" "app/lib/website-content-validators.test.ts" "app/lib/website-content.test.ts"
-```
-
-The command runs complete files, not only the newly added tests. It is a focused regression run and does not replace `npm test`.
-
 ### Run related tests using a directory filter
 
 ```bash
@@ -311,6 +301,18 @@ Watch mode reruns relevant tests as files change.
 
 Press Ctrl+C to stop watch mode.
 
+### Run feature-specific Vitest regression tests
+
+Use the functional test inventory in [Section 4](#4-test-coverage-areas) to identify the frontend, API, utility, and database test files relevant to a change. Pass their paths to `npx vitest run` or `npm test --` to run them together. Quote paths containing parentheses or other shell-sensitive characters.
+
+For example, a focused regression run can combine a component test, an API test, and a shared library test:
+
+```bash
+npx vitest run app/admin/events/components/event-form.test.tsx app/api/admin/events/route.test.ts app/lib/queries/events.test.ts
+```
+
+A directory filter or filename prefix can also select a group of related tests, but it may omit tests located elsewhere. Use the inventory to include relevant shared dependencies and neighboring workflows. Commands run complete selected files unless a test-name filter is supplied. A focused regression run does not replace `npm test`.
+
 ### Discover and run Playwright browser tests
 
 List discovered browser tests without executing them:
@@ -325,45 +327,29 @@ Run all configured browser specs in Chromium:
 npx playwright test --project=chromium
 ```
 
-Run only administrator login and password tests (these mock authentication and password APIs):
+### Run selected Playwright specifications
+
+Use the browser test inventory in [Section 4](#playwright-browser-tests) to select a specification or group of specifications. The following examples use the same Chromium project and can be run from PowerShell or Git Bash.
+
+| Workflow | Specification arguments |
+|---|---|
+| Administrator login and password | `e2e/admin-login.spec.ts e2e/admin-password-flow.spec.ts` |
+| Owner account management | `e2e/admin-account-management.spec.ts e2e/admin-account-management-mobile.spec.ts` |
+| Public cart and checkout | `e2e/customizer-cart-checkout.spec.ts` |
+| Admin Gallery responsive toolbar | `e2e/admin-gallery-toolbar-responsive.spec.ts` |
+| Public Delivery | `e2e/delivery.spec.ts` |
+| Admin Delivery | `e2e/delivery-admin.spec.ts` |
+| Static Menu | `e2e/static-menu.spec.ts` |
+
+Pass one or more specification paths to Playwright, for example:
 
 ```bash
 npx playwright test e2e/admin-login.spec.ts e2e/admin-password-flow.spec.ts --project=chromium
-```
-
-Run Owner account-management tests (requires an authenticated local Owner session):
-
-```bash
-npx playwright test e2e/admin-account-management.spec.ts e2e/admin-account-management-mobile.spec.ts --project=chromium
-```
-
-Run the public cart/customizer/checkout browser spec, which uses mocked checkout and Square responses and needs no authenticated Owner session:
-
-```bash
-npx playwright test e2e/customizer-cart-checkout.spec.ts --workers=2
-```
-
-Playwright's exit summary reports passed, failed, and skipped tests. A skipped Owner test **does not demonstrate that its workflow passed**. Confirm the expected test count and zero skips when reporting complete verification.
-
-### Run Delivery and Static Menu browser tests
-
-The three additional browser specs can be run independently or together:
-
-```powershell
+npx playwright test e2e/customizer-cart-checkout.spec.ts --project=chromium --workers=2
 npx playwright test e2e/delivery.spec.ts e2e/delivery-admin.spec.ts e2e/static-menu.spec.ts --project=chromium --workers=2
 ```
 
-```powershell
-npx playwright test e2e/delivery.spec.ts --project=chromium
-npx playwright test e2e/delivery-admin.spec.ts --project=chromium
-npx playwright test e2e/static-menu.spec.ts --project=chromium
-```
-
-`delivery.spec.ts` is a public, unauthenticated browser suite. It reads delivery platforms saved in local website content and expects at least one complete, enabled platform. It checks page content, configured link destinations, keyboard activation, and responsive layouts. Destination navigation is intercepted with a fake page; it does not contact real delivery providers. The local Next.js app and its local database proxy may need to be running to load the saved links.
-
-`delivery-admin.spec.ts` loads the real local `/admin/website-content` page and requires `TEAZO_E2E_ADMIN_STORAGE_STATE` to point to a saved, authorized local Admin or Owner session. If that variable does not point to an existing file, its tests skip; if the session is expired, navigation to login fails the test. The suite intercepts website-content saves, records attempted PATCH payloads, and blocks unexpected writes. It verifies user interactions and outgoing save data, **not** database persistence.
-
-`static-menu.spec.ts` tests `/static-menu` and the `OPEN PDF` interaction, keyboard access, new-tab behavior, PDF preview rendering, fallbacks, viewport changes, and simulated Safari user-agent behavior. It loads `public/teazo-menu.pdf` as a fixture and intercepts PDF requests to test success and failure conditions. Safari behavior is simulated in Chromium; it is not a real Safari test.
+Check the prerequisites for each specification before running it. Authentication, local database availability, and required fixtures differ by workflow. Playwright's exit summary reports passed, failed, and skipped tests. A skipped test does not demonstrate that its workflow passed. Confirm the expected test count and zero skips when reporting complete verification.
 
 ### Prepare a local Owner session for protected browser tests
 
@@ -392,22 +378,34 @@ The account-management specs read `TEAZO_E2E_OWNER_STORAGE_STATE` (or, as a fall
 
 Run the local D1 proxy alongside Next.js when needed for sign-in or protected pages. The browser tests' synthetic administrator API interactions are intercepted, but loading the protected settings page still depends on a valid Owner session.
 
+### Configure a local administrator session for other protected browser tests
+
+Admin Delivery requires `TEAZO_E2E_ADMIN_STORAGE_STATE` specifically. The Admin Gallery toolbar specification accepts `TEAZO_E2E_OWNER_STORAGE_STATE` or, as a fallback, `TEAZO_E2E_ADMIN_STORAGE_STATE`. Both require an authorized local session and may need the local D1 proxy.
+
+If the previously saved Owner session is authorized for these pages, reuse its file in the same PowerShell terminal:
+
+```powershell
+$env:TEAZO_E2E_ADMIN_STORAGE_STATE = $env:TEAZO_E2E_OWNER_STORAGE_STATE
+Write-Host "Admin session configured: $([bool]$env:TEAZO_E2E_ADMIN_STORAGE_STATE)"
+Write-Host "Admin session file exists: $(Test-Path -LiteralPath $env:TEAZO_E2E_ADMIN_STORAGE_STATE)"
+```
+
+Alternatively, create a separate local Admin storage-state file using the same codegen procedure, with `TEAZO_E2E_ADMIN_STORAGE_STATE` set to its path outside the repository. Confirm access to `/admin/website-content` or `/admin/gallery`, as applicable. Do not share or commit session files.
+
 ## 4. Test coverage areas
 
-The test suite covers frontend components, backend API routes, database operations, and shared application utilities.
-
-Tests are organized by the functionality they verify rather than by individual development branches.
+The test suite covers frontend components, backend API routes, database operations, and shared application utilities. Tests are organized by the functionality they verify rather than by individual development branches.
 
 ### Functional coverage
 
-The Delivery and Static Menu areas include both component-level tests and Chromium browser tests. Delivery administration also covers saving, validation, visibility, ordering, removal, and error recovery without writing production data.
+The following overview describes the principal functional coverage. Some workflows include both Vitest and Chromium browser tests; others use unit, component, API, or database tests only. See the file inventory below for focused regression runs.
 
 | Website area | Types of behavior tested |
 |---|---|
 | Public Menu | Catalog display, loading states, category visibility, data handling, and error conditions |
 | Static Menu | Page content, logo, link behavior, PDF preview, fallback states, keyboard access, responsive layout, and simulated Safari behavior |
 | Public Delivery | Page content, logo, visible platform links and ordering, external-link destinations, keyboard activation, and responsive layout |
-| Admin Delivery | Delivery platform add/edit/hide/show/remove, field requirements, URL and name validation, debounced saves, errors, and multi-platform isolation |
+| Admin Delivery | Delivery platform add/edit/hide/show/remove, field requirements, URL and name validation, debounced saves, deletion confirmation and cancellation, server-confirmed removal, duplicate-request prevention, failure recovery, and multi-platform isolation |
 | Admin Menu | Item forms, creation, editing, deletion, refresh behavior, category display controls, validation, PDF uploads |
 | Gallery | Public image and video display, administrator List/Card View interactions, selection, editing, deletion confirmation previews, upload and replacement validation, image compression without reducing pixel dimensions, file-size boundaries, thumbnail rendering, media utilities, database queries, and public cache invalidation |
 | Events | Public Events display, administrator forms, API routes, event dates, database queries |
@@ -419,10 +417,13 @@ The Delivery and Static Menu areas include both component-level tests and Chromi
 | Authentication | Session validation, password setup/reset, password tokens, rate limiting, invitation handling; browser login/password workflows |
 | Administrator Management | Owner/Admin authorization, administrator settings, invitations, database migrations; desktop/mobile browser account workflows |
 | Ownership Transfer | Ownership-transfer requests, acceptance/decline, concurrency, SQL operations, notifications, UI behavior |
+| Shared database and application infrastructure | SQL fixtures, migrations, media operations, rate limits, shared validation, component loading, and service failure handling |
 
 Some application features have additional tests in shared utility directories.
 
-### Frontend tests
+### Test types and locations
+
+#### Frontend tests
 
 Frontend tests usually involve React components and may use React Testing Library and jsdom.
 
@@ -450,42 +451,11 @@ Gallery frontend tests also cover image and video deletion previews, Card View e
 
 Website Content frontend tests verify that supported social media platforms display the correct icons based on URL hostnames rather than internal IDs. They also verify that unsupported destinations use TEAZO's existing custom share SVG in both the Admin editor and public pages.
 
+Website Content delivery-link deletion tests verify that the confirmation dialog identifies the selected platform, cancellation preserves the entry, and confirmation waits for a successful server response before removing it. They also cover disabled editing controls, duplicate confirmation clicks, failed saves, explicit retries, and deletion of the final platform. Handler tests cover uncertain network responses, prevention of unintended retries, and preservation of previously queued delivery edits.
+
 These component tests use jsdom and mocked dependencies. Real-browser verification is still required for image appearance, video playback, and other behavior that depends on browser media processing.
 
-### Delivery and Static Menu Vitest files
-
-The following nine test files contain the new Delivery and Static Menu coverage. Some also contain earlier website-content tests, so do not interpret their entire test counts as new additions.
-
-| Test file | Main behaviors |
-|---|---|
-| `app/(site)/delivery/page.test.tsx` | Public heading, description, displayed/hidden delivery platforms, ordering, content loading, and logo source |
-| `app/(site)/static-menu/page.test.tsx` | Page metadata, headings, logo, static-menu component, and website-content loading |
-| `app/(site)/static-menu/static-menu-content.test.ts` | PDF link and helper text, server-rendered fallback, and simulated Safari behavior |
-| `app/admin/website-content/components/sections/delivery-section.test.tsx` | Form validation, blank drafts, name length, visibility, editing, and removing the correct row |
-| `app/admin/website-content/handlers/use-website-content.test.tsx` | Delivery save timing, failed/invalid saves, drafts, visibility and deletion, capacity limits, and cross-row isolation |
-| `app/api/website-content/route.test.ts` | Administrator authorization, delivery PATCH validation, empty-list saves, and persistence failure responses |
-| `app/lib/website-content-delivery.test.ts` | Delivery URL protocol requirements, hidden items, invalid URLs, and empty-list saves |
-| `app/lib/website-content-validators.test.ts` | Shared website-content validation, delivery link formats, platform limits, and invalid data |
-| `app/lib/website-content.test.ts` | Local fake-D1 delivery reads/writes, delete semantics, validation failures, and cache invalidation |
-
-### Playwright browser tests
-
-Browser tests are kept under `teazo-site/e2e/` and run independently of the co-located Vitest tests:
-
-| Spec file | Verified cases | Main behaviors |
-|---|---:|---|
-| `admin-login.spec.ts` | 9 | Login controls, form validation, mocked invalid credentials, redirect safety, mobile usability |
-| `admin-password-flow.spec.ts` | 10 | Password-link requests, setup/reset validation, API error handling, mobile dialog |
-| `admin-account-management.spec.ts` | 19 | Owner-only account list, add/edit/delete flows, invitations, authorization failures, responsive UI |
-| `admin-account-management-mobile.spec.ts` | 1 | Synthetic add, edit, invitation, and delete workflows at a mobile viewport |
-| `customizer-cart-checkout.spec.ts` | 9 | Public cart totals, item customization, checkout validation and error handling, retry, pending/disabled states, mocked Square redirect, and mobile viewport |
-| `delivery.spec.ts` | Not yet included in historical baseline | Public Delivery page, live local content, links, keyboard access, refresh behavior, and responsive layouts |
-| `delivery-admin.spec.ts` | Not yet included in historical baseline | Authenticated local admin editor, draft management, field validation, intercepted saves, failures, visibility, and mobile interaction |
-| `static-menu.spec.ts` | Not yet included in historical baseline | PDF button, preview rendering, fallback states, keyboard activation, new tab, resizing, and Safari simulation |
-
-**Verified Playwright baselines:** Playwright browser tests cover selected application workflows using Chromium. Account-management specifications require a saved local Owner session. Mobile viewport tests use Chromium with simulated mobile dimensions, not actual mobile Safari or Android Chrome. Test counts may change as coverage expands, so run the relevant specifications to determine the current results.
-
-### Backend and API tests
+#### Backend and API tests
 
 API route tests are generally located under:
 
@@ -511,26 +481,7 @@ API route tests commonly mock external systems rather than performing live netwo
 
 Contact-form tests mock Website Content lookups to verify that notifications use the stored contact email instead of an environment recipient. They also test invalid or unavailable recipients and confirm that saved messages remain intact when notification delivery is skipped or fails.
 
-### Checkout idempotency and cart recovery tests
-
-The checkout regression tests are distributed across shared utilities, components, route handlers, and the cart context. Useful focused files include:
-
-| Test file | Focus |
-|---|---|
-| `app/lib/checkout-validators.test.ts` | Required checkout-attempt UUID, customer contact, pickup timing, and cart validation |
-| `app/api/checkout/route.duplicate-submission.test.ts` | Sequential/concurrent duplicate requests, stable Square idempotency keys, safe retries, and D1 failures with mocked services |
-| `app/lib/queries/checkout-attempts.test.ts` | Atomic claim and processing-owner SQL, completion, and uncertain-state transitions through mocked D1 calls |
-| `app/(site)/components/cart-drawer-checkout.test.tsx` | Duplicate direct submissions, disabled states, Turnstile, errors, retry, and mocked redirect |
-| `app/lib/checkout-attempt-storage.test.ts` | Attempt identity and reuse; new IDs for new purchases; matching payment cleanup |
-| `app/lib/cart-payment-ownership.test.ts` | Cart revision changes and paid-order ownership guards |
-| `app/context/cart-context.frontend.test.tsx` | Existing cart persistence, quantity, customization, and totals |
-| `app/context/cart-context.checkout-recovery.test.tsx` | Recovery after Square is closed, including modified/new carts and delayed responses |
-| `app/(site)/order/confirmation/page.test.tsx` | Receipt states, payment verification, matching cart ownership |
-| `app/(site)/order/confirmation/page.checkout-attempt.test.tsx` | Paid/unpaid/canceled checkout-attempt cleanup and protection against old receipts |
-
-For a focused checkout regression run, pass these filenames to `npx vitest run`. A successful targeted run does **not** establish that the full repository suite passes.
-
-### Database and migration tests
+#### Database and migration tests
 
 Database-related tests are commonly located under:
 
@@ -557,21 +508,7 @@ Tests may verify:
 
 SQLite-backed tests execute real SQL against temporary in-memory databases. This differs from testing the actual deployed Cloudflare D1 service.
 
-### Local D1 concurrency verification
-
-`teazo-site/scripts/verify-checkout-d1-concurrency.ps1` is a **separate manual integration check**, not a Vitest or Playwright test. It sends concurrent SQL operations to the local D1 proxy and verifies that the unique checkout-attempt reservation and conditional processing ownership each have exactly one winner. The script uses a temporary attempt record and deletes it afterward. It does **not** contact Square or prove production D1 concurrency.
-
-Prerequisites: PowerShell 7 (`pwsh`), the local D1 proxy running at `http://127.0.0.1:8787`, matching local proxy credentials in `teazo-site/.env.local`, and migration `0014_checkout_idempotency.sql` applied to the local D1 database. From `teazo-site/`:
-
-```powershell
-pwsh -NoProfile -File ".\scripts\verify-checkout-d1-concurrency.ps1"
-```
-
-Expected: one successful reservation out of ten, one successful processing-owner claim out of ten, and successful cleanup. The script is restricted to a loopback proxy; never change it to target a production endpoint or include credentials in logs. Database ownership is one part of payment safety: mocked route tests separately verify that duplicate requests do not issue independent Square operations.
-
-When changing D1 schema, verify migrations in a local database first. `teazo-site/migrations/0014_checkout_idempotency.sql` creates the persistent checkout-attempt table. Database migrations are **not automatically applied during deployment**. Before deploying an application version that requires a new table, the authorized deployer must apply the migration to the target database and verify the schema; see [Developer Guide](DEV-GUIDE.md), section 7. Do not use a remote migration command as part of routine automated testing.
-
-### Utility tests
+#### Utility tests
 
 Shared business logic tests are commonly found under:
 
@@ -586,6 +523,188 @@ Utility tests should cover successful input, rejected input, edge cases, and rel
 Gallery utility tests cover resolution-preserving image compression, upload-size boundaries, media conversion, mocked database persistence behavior, and public Gallery cache invalidation. Compression tests verify that oversized images are converted without reducing their pixel dimensions and rejected when compression cannot meet the upload limit.
 
 Social platform utility tests verify hostname-based icon recognition for Facebook, Instagram, and Yelp. They also reject misleading hostnames and return null for unsupported destinations, allowing the interface to display TEAZO's custom share icon.
+
+### Feature-specific Vitest inventory
+
+The following groups identify useful test files and directory filters for each major functional area. Paths are relative to `teazo-site/`. A directory or prefix ending in a hyphen is a filter, not a literal filename; use it with the commands in Section 3. These are focused starting points, not an exhaustive list of every test or a statement of passing results. Shared files can cover more than one feature. Include related groups when a change crosses feature boundaries.
+
+#### Authentication and password management
+
+| Test file or filter | Main behaviors |
+|---|---|
+| `app/lib/admin.test.ts`, `app/lib/admin-origin.test.ts` | Administrator session and origin checks |
+| `app/api/admin/password/` | Password request and completion route behavior |
+| `app/lib/admin-password-` (prefix), `app/lib/password-request-rate-limit.test.ts` | Password tokens, email, migrations, and request rate limits |
+| `app/lib/admin-invite.test.ts`, `app/api/admin/[id]/resend-invitation/route.test.ts` | Invitation and resend behavior |
+
+#### Administrator account management
+
+| Test file or filter | Main behaviors |
+|---|---|
+| `app/admin/settings/components/admin-table.test.tsx` | Administrator management interface |
+| `app/api/admin/settings/` | Account APIs and authorization |
+| `app/lib/admin-roles-migration.test.ts`, `app/lib/queries/settings.test.ts` | Role migration and settings queries |
+
+#### Ownership transfer
+
+| Test file or filter | Main behaviors |
+|---|---|
+| `app/admin/settings/components/transfer-ownership-dialog.test.tsx`, `app/ownership-transfer/` | Transfer dialog and recipient workflow |
+| `app/api/admin/ownership-transfer/` | Transfer and decision API routes |
+| `app/lib/ownership-transfer` (prefix) | Transfer behavior, concurrency, email, and SQL |
+
+#### Website Content and store hours
+
+| Test file or filter | Main behaviors |
+|---|---|
+| `app/admin/website-content/` | Editor controls, drafts, save queue, social links, holidays, hours, and deletion |
+| `app/admin/components/confirm-delete-dialog.test.tsx` | Shared confirmation dialog |
+| `app/api/website-content/`, `app/api/admin/website-content/logo/` | Content API authorization, updates, and logo persistence |
+| `app/lib/website-content` (prefix), `app/lib/store-hours.test.ts`, `app/lib/social-platform-icons.test.ts` | Content validation, availability, budgets, deletion, destinations, hours, and icons |
+| `app/(site)/content-removal.test.tsx`, `app/(site)/public-website-content.test.tsx`, `app/(site)/components/social-links-rendering.test.tsx` | Public content rendering and removal |
+
+#### Delivery
+
+| Test file or filter | Main behaviors |
+|---|---|
+| `app/(site)/delivery/page.test.tsx` | Public heading, description, displayed/hidden delivery platforms, ordering, content loading, and logo source |
+| `app/admin/website-content/components/sections/delivery-section.test.tsx` | Form validation, blank drafts, name length, visibility, editing, and removing the correct row |
+| `app/admin/website-content/components/website-content-client.test.tsx` | Delivery deletion confirmation, selected platform identification, cancellation, pending and disabled controls, successful removal, failure and retry, final-platform removal, and editing permissions |
+| `app/admin/website-content/handlers/use-website-content.test.tsx` | Delivery save timing, failed/invalid saves, drafts, visibility and deletion, capacity limits, cross-row isolation, server-confirmed removal, concurrent deletion guards, prevention of unintended retries, reload recovery, and preservation of queued edits |
+| `app/api/website-content/route.test.ts` | Administrator authorization, delivery PATCH validation, empty-list saves, and persistence failure responses |
+| `app/lib/website-content-delivery.test.ts` | Delivery URL protocol requirements, hidden items, invalid URLs, and empty-list saves |
+| `app/lib/website-content-validators.test.ts` | Shared website-content validation, delivery link formats, platform limits, and invalid data |
+| `app/lib/website-content.test.ts` | Local fake-D1 delivery reads/writes, delete semantics, validation failures, and cache invalidation |
+
+#### Static Menu
+
+| Test file or filter | Main behaviors |
+|---|---|
+| `app/(site)/static-menu/page.test.tsx` | Page metadata, headings, logo, static-menu component, and website-content loading |
+| `app/(site)/static-menu/static-menu-content.test.ts` | PDF link and helper text, server-rendered fallback, and simulated Safari behavior |
+| `app/(site)/static-menu/static-menu-content.test.tsx` | Additional Static Menu component tests |
+
+#### Menu and Square catalog
+
+| Test file or filter | Main behaviors |
+|---|---|
+| `app/(site)/menu/`, `app/(site)/components/menu-catalog` (prefix), `app/(site)/components/menu-items-section.test.tsx` | Public catalog, loading, deep links, and menu rendering |
+| `app/admin/menu/`, `app/api/admin/menu/upload/`, `app/api/menu/pdf/` | Admin forms, refresh, category controls, uploads, and PDF serving |
+| `app/lib/menu-item-validators.test.ts`, `app/lib/menu-upload.test.ts`, `app/lib/queries/menu-display.test.ts`, `app/lib/queries/menu-documents.test.ts` | Menu validation and database operations |
+| `app/lib/catalog-` (prefix), `app/lib/square.test.ts`, `app/lib/square-location.test.ts`, `app/lib/square-option-rules.test.ts`, `app/api/square/products/` | Square catalog, product, location, availability, and option rules |
+
+#### Gallery
+
+| Test file or filter | Main behaviors |
+|---|---|
+| `app/admin/gallery/` | Admin selection, List/Card View, deletion previews, upload validation, and thumbnail rendering |
+| `app/(site)/gallery/`, `app/(site)/components/gallery-video.test.tsx` | Public image/video rendering and playback feedback |
+| `app/api/admin/gallery/`, `app/lib/queries/gallery.test.ts` | Gallery routes and database queries |
+| `app/lib/gallery` (prefix), `app/lib/media.test.ts` | Image compression, media conversion, upload boundaries, persistence, and cache invalidation |
+
+#### Events
+
+| Test file or filter | Main behaviors |
+|---|---|
+| `app/admin/events/`, `app/(site)/components/live-events-sidebar.test.tsx` | Event forms, dates, display, and public sidebar |
+| `app/api/admin/events/`, `app/lib/event-` (prefix) | Event routes, API behavior, categories, and date helpers |
+| `app/lib/queries/events` (prefix) | Event queries and SQLite integration |
+
+#### Cart and checkout
+
+| Test file or filter | Main behaviors |
+|---|---|
+| `app/lib/checkout-validators.test.ts` | Required checkout-attempt UUID, customer contact, pickup timing, and cart validation |
+| `app/api/checkout/route.duplicate-submission.test.ts` | Sequential/concurrent duplicate requests, stable Square idempotency keys, safe retries, and D1 failures with mocked services |
+| `app/lib/queries/checkout-attempts.test.ts` | Atomic claim and processing-owner SQL, completion, and uncertain-state transitions through mocked D1 calls |
+| `app/(site)/components/cart-drawer-checkout.test.tsx` | Duplicate direct submissions, disabled states, Turnstile, errors, retry, and mocked redirect |
+| `app/lib/checkout-attempt-storage.test.ts` | Attempt identity and reuse; new IDs for new purchases; matching payment cleanup |
+| `app/lib/cart-payment-ownership.test.ts` | Cart revision changes and paid-order ownership guards |
+| `app/context/cart-context.frontend.test.tsx` | Existing cart persistence, quantity, customization, and totals |
+| `app/context/cart-context.checkout-recovery.test.tsx` | Recovery after Square is closed, including modified/new carts and delayed responses |
+| `app/(site)/order/confirmation/page.test.tsx` | Receipt states, payment verification, matching cart ownership |
+| `app/(site)/order/confirmation/page.checkout-attempt.test.tsx` | Paid/unpaid/canceled checkout-attempt cleanup and protection against old receipts |
+| `app/api/checkout/route.test.ts` | Checkout API behavior |
+| `app/(site)/components/cart-drawer` (prefix), `app/(site)/components/item-customizer-modal` (prefix) | Cart and item customizer interactions |
+| `app/(site)/components/checkout-security` (prefix), `app/lib/cart-issues.test.ts` | Checkout security and cart issues |
+| `app/lib/customizer-availability.test.ts`, `app/(site)/components/customizer-availability-prefetch.test.ts` | Customizer availability and prefetch |
+
+#### Orders and webhooks
+
+| Test file or filter | Main behaviors |
+|---|---|
+| `app/api/orders/` | Order lifecycle and status routes |
+| `app/api/square/webhooks/` | Square webhook validation, synchronization, and cache invalidation |
+
+#### Contact and email
+
+| Test file or filter | Main behaviors |
+|---|---|
+| `app/(site)/contact/`, `app/lib/contact-notification.test.ts`, `app/lib/queries/contact.test.ts` | Contact submissions, notification recipients, recovery, and stored messages |
+| `app/lib/email.test.ts`, `app/api/cron/brevo-health/` | Email utilities and provider health checks |
+| `app/lib/turnstile.test.ts`, `app/components/turnstile-widget.test.tsx`, `app/lib/queries/rate-limit.test.ts` | Turnstile and rate limiting |
+
+#### Analytics and dashboard
+
+| Test file or filter | Main behaviors |
+|---|---|
+| `app/admin/handlers/dashboard-data.test.ts`, `app/admin/components/dashboard/storage-usage.test.tsx` | Dashboard data and storage display |
+| `app/lib/queries/analytics` (prefix), `app/api/cron/cleanup-analytics/` | Analytics SQL, SQLite, and cleanup |
+
+#### Database and shared infrastructure
+
+| Test file or filter | Main behaviors |
+|---|---|
+| `app/lib/queries/` | Database query tests across features |
+| `app/lib/admin-password-migrations.test.ts`, `app/lib/admin-roles-migration.test.ts` | Migration verification |
+| `app/lib/media.test.ts`, `app/lib/site-url.test.ts`, `app/lib/preloadable-component.test.tsx`, `app/(site)/components/chunk-loading-and-recovery.test.tsx` | Shared media, URL, and component loading behavior |
+| `app/components/bubble-field.test.tsx` | Shared decorative component behavior |
+
+The Delivery and Static Menu groups contain shared Website Content tests; their full file test counts do not represent those features alone. For a combined Delivery and Static Menu regression run, pass the filenames in both groups to `npx vitest run`. A successful targeted run does not establish that the full repository suite passes.
+
+### Playwright browser tests
+
+Browser tests are kept under `teazo-site/e2e/` and run independently of the co-located Vitest tests:
+
+| Spec file | Test cases | Main behaviors |
+|---|---:|---|
+| `admin-login.spec.ts` | 9 | Login controls, form validation, mocked invalid credentials, redirect safety, mobile usability |
+| `admin-password-flow.spec.ts` | 10 | Password-link requests, setup/reset validation, API error handling, mobile dialog |
+| `admin-account-management.spec.ts` | 19 | Owner-only account list, add/edit/delete flows, invitations, authorization failures, responsive UI |
+| `admin-account-management-mobile.spec.ts` | 1 | Synthetic add, edit, invitation, and delete workflows at a mobile viewport |
+| `customizer-cart-checkout.spec.ts` | 9 | Public cart totals, item customization, checkout validation and error handling, retry, pending/disabled states, mocked Square redirect, and mobile viewport |
+| `delivery.spec.ts` | 10 | Public Delivery page, live local content, links, keyboard access, refresh behavior, and responsive layouts |
+| `delivery-admin.spec.ts` | 16 | Authenticated local admin editor, draft management, field validation, intercepted saves, failures, visibility, and mobile interaction |
+| `static-menu.spec.ts` | 16 | PDF button, preview rendering, fallback states, keyboard activation, new tab, resizing, and Safari simulation |
+| `admin-gallery-toolbar-responsive.spec.ts` | 2 | Authenticated Gallery toolbar geometry across viewport widths, filter and drawer states, view switching, and search |
+
+**Browser test inventory:** Playwright browser tests cover selected application workflows using Chromium. Account-management specifications require a saved local Owner session. Mobile viewport tests use Chromium with simulated mobile dimensions, not actual mobile Safari or Android Chrome. Counts describe implemented cases, not proof of a passing run on a particular branch. Run `npx playwright test --list` to confirm the current inventory and run the relevant specifications to determine actual results.
+
+#### Browser workflow prerequisites and isolation
+
+The login and password specs mock authentication and password APIs. Owner account-management requires a valid local Owner session. The public cart/customizer/checkout spec uses mocked checkout and Square responses and does not require an authenticated Owner session.
+
+`delivery.spec.ts` is a public, unauthenticated browser suite. It reads delivery platforms saved in local website content and expects at least one complete, enabled platform. It checks page content, configured link destinations, keyboard activation, and responsive layouts. Destination navigation is intercepted with a fake page; it does not contact real delivery providers. The local Next.js app and its local database proxy may need to be running to load the saved links.
+
+`delivery-admin.spec.ts` loads the real local `/admin/website-content` page and requires `TEAZO_E2E_ADMIN_STORAGE_STATE` to point to a saved, authorized local Admin or Owner session. If that variable does not point to an existing file, its tests skip; if the session is expired, navigation to login fails the test. The suite intercepts website-content saves, records attempted PATCH payloads, and blocks unexpected writes. It verifies user interactions and outgoing save data, **not** database persistence.
+
+`static-menu.spec.ts` tests `/static-menu` and the `OPEN PDF` interaction, keyboard access, new-tab behavior, PDF preview rendering, fallbacks, viewport changes, and simulated Safari user-agent behavior. It loads `public/teazo-menu.pdf` as a fixture and intercepts PDF requests to test success and failure conditions. Safari behavior is simulated in Chromium; it is not a real Safari test.
+
+`admin-gallery-toolbar-responsive.spec.ts` uses a saved local Owner or Admin session, skips when the session file is absent, and fails if redirected to login. It blocks Gallery API writes and checks toolbar layout without creating, modifying, or deleting Gallery records.
+
+### Local D1 concurrency verification
+
+`teazo-site/scripts/verify-checkout-d1-concurrency.ps1` is a **separate manual integration check**, not a Vitest or Playwright test. It sends concurrent SQL operations to the local D1 proxy and verifies that the unique checkout-attempt reservation and conditional processing ownership each have exactly one winner. The script uses a temporary attempt record and deletes it afterward. It does **not** contact Square or prove production D1 concurrency.
+
+Prerequisites: PowerShell 7 (`pwsh`), the local D1 proxy running at `http://127.0.0.1:8787`, matching local proxy credentials in `teazo-site/.env.local`, and migration `0014_checkout_idempotency.sql` applied to the local D1 database. From `teazo-site/`:
+
+```powershell
+pwsh -NoProfile -File ".\scripts\verify-checkout-d1-concurrency.ps1"
+```
+
+Expected: one successful reservation out of ten, one successful processing-owner claim out of ten, and successful cleanup. The script is restricted to a loopback proxy; never change it to target a production endpoint or include credentials in logs. Database ownership is one part of payment safety: mocked route tests separately verify that duplicate requests do not issue independent Square operations.
+
+When changing D1 schema, verify migrations in a local database first. `teazo-site/migrations/0014_checkout_idempotency.sql` creates the persistent checkout-attempt table. Database migrations are **not automatically applied during deployment**. Before deploying an application version that requires a new table, the authorized deployer must apply the migration to the target database and verify the schema; see [Developer Guide](DEV-GUIDE.md), section 7. Do not use a remote migration command as part of routine automated testing.
 
 ## 5. Writing and maintaining tests
 
@@ -701,7 +820,9 @@ Do not assume every browser test is fully isolated merely because it uses Playwr
 
 ### Delivery and Static Menu isolation
 
-Delivery administration tests use the real local authenticated page but intercept `PATCH /api/website-content`, record intended payloads, and block unexpected write requests. They also stub carousel initialization, so tests do not persist website-content or carousel changes. A valid local session is still required to load protected routes.
+The delivery-link deletion Vitest tests use jsdom, mocked `fetch` responses for `PATCH /api/website-content`, and mocked carousel initialization. They simulate delayed responses, rejected saves, and network failures; handler tests also use fake timers to verify that failed deletions are not silently retried. These tests do not modify local or production database records and do not establish actual database persistence.
+
+Delivery administration browser tests use the real local authenticated page but intercept `PATCH /api/website-content`, record intended payloads, and block unexpected write requests. They also stub carousel initialization, so tests do not persist website-content or carousel changes. A valid local session is still required to load protected routes.
 
 Public Delivery tests allow local content reads but mock navigation to delivery platforms. This prevents tests from reaching external delivery websites. They depend on valid, enabled links in the local website-content data.
 
@@ -848,6 +969,8 @@ Examples include:
 - Comparing original and stored image dimensions after compression to confirm that pixel resolution is preserved.
 - Checking Admin Gallery List/Card View thumbnail appearance and network transfer sizes.
 - Confirming social platform icons and custom share-icon fallbacks display correctly in the Admin editor and public pages.
+- Verifying delivery-link deletion confirmation and cancellation in the Admin Website Content editor, removal from the public Delivery page, and persistence after refreshing the admin and public pages.
+- Confirming delivery-link deletion in the local D1 database and checking that other delivery platforms remain unchanged. Use a temporary test platform and a local-only database query; do not delete existing production delivery links for testing.
 
 Use development or sandbox systems whenever possible.
 
@@ -1005,7 +1128,7 @@ The Vitest suite primarily verifies:
 
 Playwright additionally verifies selected browser-based authentication, administrator management, public cart/checkout, public Delivery, Admin Delivery, and Static Menu interactions in Chromium. These tests use a combination of mocked APIs, intercepted requests, and local application data. Further testing may be necessary for:
 
-- Other real browser end-to-end workflows outside the eight currently documented Playwright specs.
+- Other real browser end-to-end workflows outside the currently documented Playwright specs.
 - Production Google authentication behavior.
 - Live Square sandbox integrations.
 - Deployed Cloudflare D1 and R2 behavior.
