@@ -257,3 +257,194 @@ describe("confirmed website content deletion", () => {
     expect(screen.getByText(/Maximum limit of 10 delivery links reached/)).toBeTruthy();
   });
 });
+
+describe("confirmed delivery link deletion", () => {
+  const firstPlatform = {
+    id: "delivery-one",
+    label: "First Delivery",
+    icon: "",
+    url: "https://example.com/first",
+    enabled: true,
+  };
+
+  const secondPlatform = {
+    id: "delivery-two",
+    label: "Second Delivery",
+    icon: "",
+    url: "https://example.com/second",
+    enabled: true,
+  };
+
+  function openDeliveryRemoval() {
+    const initialContent = structuredClone(DEFAULT_WEBSITE_CONTENT);
+    initialContent.deliveryLinks = [firstPlatform, secondPlatform];
+
+    render(
+      <WebsiteContentClient
+        canEdit={true}
+        initialContent={initialContent}
+        initialSection="delivery"
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove Second Delivery" }),
+    );
+  }
+
+  // Opening the confirmation must not delete or save anything.
+  it("identifies the selected delivery link and preserves it on cancellation", () => {
+    openDeliveryRemoval();
+
+    const dialog = screen.getByRole("dialog", {
+      name: "Delete content entry?",
+    });
+
+    expect(dialog.textContent).toContain("Second Delivery");
+    expect(dialog.textContent).toContain("This action cannot be undone.");
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove First Delivery" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove Second Delivery" })).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  // Keep the selected row visible and block duplicate requests
+  // until the server confirms that the deletion was persisted.
+  it("waits for persistence before removing the selected delivery link", async () => {
+    let finish!: (response: Response) => void;
+
+    fetchMock.mockReturnValueOnce(
+      new Promise<Response>((resolve) => { finish = resolve; }),
+    );
+
+    openDeliveryRemoval();
+
+    const deleteButton = screen.getByRole("button", { name: "Delete" });
+
+    fireEvent.click(deleteButton);
+    fireEvent.click(deleteButton);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+
+    expect(
+      screen.getByRole("button", {
+        name: "Remove Second Delivery",
+        hidden: true,
+      }),
+    ).toBeTruthy();
+
+    expect(
+      (screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+
+    expect((deleteButton as HTMLButtonElement).disabled).toBe(true);
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/website-content");
+    expect(fetchMock.mock.calls[0][1].method).toBe("PATCH");
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      deliveryLinks: [firstPlatform],
+    });
+
+    await act(async () => {
+      finish(Response.json({ success: true }));
+    });
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    expect(screen.queryByRole("button", { name: "Remove Second Delivery" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove First Delivery" })).toBeTruthy();
+  });
+
+  // A rejected save must not close the dialog or remove the platform.
+  it("preserves the delivery link on failure and allows an explicit retry", async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json(
+        { error: "Delivery storage unavailable" },
+        { status: 503 },
+      ),
+    );
+
+    openDeliveryRemoval();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    await screen.findByText(
+      "The delivery link could not be deleted. Please try again.",
+    );
+
+    expect(screen.getByRole("dialog")).toBeTruthy();
+
+    expect(
+      screen.getByRole("button", {
+        name: "Remove Second Delivery",
+        hidden: true,
+      }),
+    ).toBeTruthy();
+
+    fetchMock.mockResolvedValueOnce(Response.json({ success: true }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("button", { name: "Remove Second Delivery" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove First Delivery" })).toBeTruthy();
+  });
+
+  // Removing the last platform should persist an empty collection.
+  it("confirms removal of the final delivery link", async () => {
+    const initialContent = structuredClone(DEFAULT_WEBSITE_CONTENT);
+    initialContent.deliveryLinks = [firstPlatform];
+
+    fetchMock.mockResolvedValueOnce(Response.json({ success: true }));
+
+    render(
+      <WebsiteContentClient
+        initialContent={initialContent}
+        initialSection="delivery"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove First Delivery" }));
+
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      deliveryLinks: [],
+    });
+
+    expect(screen.queryByRole("button", { name: "Remove First Delivery" })).toBeNull();
+    expect(screen.getByText("No delivery links yet. Add one to get started!")).toBeTruthy();
+  });
+
+  // Administrators without editing permission cannot request deletion.
+  it("disables delivery removal when content editing is unavailable", () => {
+    const initialContent = structuredClone(DEFAULT_WEBSITE_CONTENT);
+    initialContent.deliveryLinks = [firstPlatform];
+
+    render(
+      <WebsiteContentClient
+        canEdit={false}
+        initialContent={initialContent}
+        initialSection="delivery"
+      />,
+    );
+
+    const removeButton = screen.getByRole("button", {
+      name: "Remove First Delivery",
+    });
+
+    expect(removeButton.matches(":disabled")).toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

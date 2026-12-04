@@ -684,9 +684,78 @@ export function useWebsiteContent(initialContent: WebsiteContent) {
     saveDeliveryLinks(links, patch.enabled !== undefined);
   }
 
-  // save the remaining asap, including an empty list after the last removal
-  function removeDeliveryLink(id: string) {
-    saveDeliveryLinks((content.deliveryLinks ?? []).filter((link) => link.id !== id), true);
+  // Keep the entry visible until storage confirms the deletion.
+  async function removeDeliveryLink(id: string): Promise<string | null> {
+    if (deletePendingRef.current) {
+      return "A deletion is already in progress.";
+    }
+
+    if (reconciliationRef.current) {
+      return reconciliationRef.current;
+    }
+
+    const links = content.deliveryLinks ?? [];
+
+    if (!links.some((link) => link.id === id)) {
+      return "The delivery link could not be found.";
+    }
+
+    const remaining = links.filter((link) => link.id !== id);
+    const savedLinks = remaining.filter(
+      (link) => link.label.trim() || link.url.trim(),
+    );
+
+    const validation = validateWebsiteContentPatch({
+      deliveryLinks: savedLinks,
+    });
+
+    if (!validation.valid) {
+      return validation.errors[0] || "The remaining delivery links are invalid.";
+    }
+
+    deletePendingRef.current = true;
+    setIsDeleting(true);
+
+    try {
+      // Allow an existing save to finish before submitting the deletion.
+      if (saveOperationRef.current && !await saveOperationRef.current) {
+        return reconciliationRef.current ||
+          "Save pending changes successfully before deleting. Please try again.";
+      }
+
+      const previousPendingLinks = pendingPatchRef.current.deliveryLinks;
+
+      const saved = await flushPatch(
+        { deliveryLinks: savedLinks },
+        undefined,
+        { forDeletion: true },
+      );
+
+      if (!saved) {
+        // Do not allow a failed deletion to be silently retried after cancellation.
+        if (previousPendingLinks !== undefined) {
+          pendingPatchRef.current.deliveryLinks = previousPendingLinks;
+        } else {
+          delete pendingPatchRef.current.deliveryLinks;
+        }
+
+        return reconciliationRef.current ||
+          "The delivery link could not be deleted. Please try again.";
+      }
+
+      setContent((previous) => ({
+        ...previous,
+        deliveryLinks: (previous.deliveryLinks ?? []).filter(
+          (link) => link.id !== id,
+        ),
+      }));
+
+      setErrorMessage("");
+      return null;
+    } finally {
+      deletePendingRef.current = false;
+      setIsDeleting(false);
+    }
   }
 
   function addSocialLink() {
