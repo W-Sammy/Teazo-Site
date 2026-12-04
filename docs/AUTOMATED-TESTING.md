@@ -674,7 +674,7 @@ Browser tests are kept under `teazo-site/e2e/` and run independently of the co-l
 | `admin-account-management-mobile.spec.ts` | 1 | Synthetic add, edit, invitation, and delete workflows at a mobile viewport |
 | `customizer-cart-checkout.spec.ts` | 9 | Public cart totals, item customization, checkout validation and error handling, retry, pending/disabled states, mocked Square redirect, and mobile viewport |
 | `delivery.spec.ts` | 10 | Public Delivery page, live local content, links, keyboard access, refresh behavior, and responsive layouts |
-| `delivery-admin.spec.ts` | 16 | Authenticated local admin editor, draft management, field validation, intercepted saves, failures, visibility, and mobile interaction |
+| `delivery-admin.spec.ts` | 16 | Authenticated local admin editor, draft management, field validation, intercepted saves, failures, visibility, deletion confirmation and cancellation, and mobile interaction |
 | `static-menu.spec.ts` | 16 | PDF button, preview rendering, fallback states, keyboard activation, new tab, resizing, and Safari simulation |
 | `admin-gallery-toolbar-responsive.spec.ts` | 2 | Authenticated Gallery toolbar geometry across viewport widths, filter and drawer states, view switching, and search |
 
@@ -686,7 +686,7 @@ The login and password specs mock authentication and password APIs. Owner accoun
 
 `delivery.spec.ts` is a public, unauthenticated browser suite. It reads delivery platforms saved in local website content and expects at least one complete, enabled platform. It checks page content, configured link destinations, keyboard activation, and responsive layouts. Destination navigation is intercepted with a fake page; it does not contact real delivery providers. The local Next.js app and its local database proxy may need to be running to load the saved links.
 
-`delivery-admin.spec.ts` loads the real local `/admin/website-content` page and requires `TEAZO_E2E_ADMIN_STORAGE_STATE` to point to a saved, authorized local Admin or Owner session. If that variable does not point to an existing file, its tests skip; if the session is expired, navigation to login fails the test. The suite intercepts website-content saves, records attempted PATCH payloads, and blocks unexpected writes. It verifies user interactions and outgoing save data, **not** database persistence.
+`delivery-admin.spec.ts` loads the real local `/admin/website-content` page and requires `TEAZO_E2E_ADMIN_STORAGE_STATE` to point to a saved, authorized local Admin or Owner session. If that variable does not point to an existing file, its tests skip; if the session is expired, navigation to login fails the test. The deletion workflow verifies that the confirmation dialog identifies the selected platform, cancellation preserves the platform without submitting a save, and confirmed deletion removes the platform from the editor and outgoing PATCH payload. The suite intercepts website-content saves, records attempted PATCH payloads, and blocks unexpected writes. It verifies user interactions and outgoing save data, **not** database persistence.
 
 `static-menu.spec.ts` tests `/static-menu` and the `OPEN PDF` interaction, keyboard access, new-tab behavior, PDF preview rendering, fallbacks, viewport changes, and simulated Safari user-agent behavior. It loads `public/teazo-menu.pdf` as a fixture and intercepts PDF requests to test success and failure conditions. Safari behavior is simulated in Chromium; it is not a real Safari test.
 
