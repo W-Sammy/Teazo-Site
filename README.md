@@ -38,11 +38,19 @@ Explore the customer-facing pages, including the menu, gallery, events,
 delivery information, and contact page.
 
 
+https://github.com/user-attachments/assets/8ab1adff-e183-48c7-8b9c-20c29af83a9c
+
+
+https://github.com/user-attachments/assets/5dc56d3a-814f-4f26-859d-8aac58987c5c
+
+
 ### Administration Portal
 
 See the administrator login and navigation through the tools used to
 manage the website.
 
+
+https://github.com/user-attachments/assets/cfac9c42-2bf3-49f8-bbb8-93f82df48d58
 
 
 ## Features
