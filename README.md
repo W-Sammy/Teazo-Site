@@ -1,246 +1,239 @@
-# TEAZO — Bubble Tea Business Platform
+<p align="center">
+  <img src="teazo-site/public/TEAZO_logo.svg" alt="TEAZO logo" width="180">
+</p>
+
+<h1 align="center">TEAZO — Bubble Tea Business Platform</h1>
+
+<p align="center">
+  A website and administration platform built for TEAZO.
+</p>
+
+<p align="center">
+  <a href="https://teazous.com">Visit the Website</a> ·
+  <a href="docs/DEV-GUIDE.md">Developer Guide</a> ·
+  <a href="docs/AUTOMATED-TESTING.md">Testing Guide</a>
+</p>
+
+---
 
 ## Overview
 
-**TEAZO** is a modern web platform designed for a small bubble tea business to improve branding, customer engagement, and business operations through a centralized digital experience.
+TEAZO is a full-stack website and administration platform developed for
+TEAZO, a bubble tea business in San Francisco. The public website lets
+customers explore the menu, learn about the business, view gallery media
+and events, find delivery options, and place orders through Square. The
+administration portal allows authorized staff to manage website content,
+gallery media, menu-related settings, and other business information.
 
-Built as a senior project at California State University, Sacramento, the platform provides a fully customizable storefront experience with menu management, authentication, responsive UI design, and business-side administration tools.
+The application was created as a California State University, Sacramento
+senior project to give the client a dedicated online presence that reflects
+the TEAZO brand and gives staff more control over the information customers
+see.
 
-The project focuses on delivering:
-- A scalable and modern web architecture
-- Mobile-friendly customer experience
-- Administrative content management
-- Third-party integrations for authentication and payment systems
+## Product Demonstrations
 
----
+### Public Website
 
-# Project Synopsis
+Explore the customer-facing pages, including the menu, gallery, events,
+delivery information, and contact page.
 
-Many small businesses rely heavily on third-party delivery apps and templated storefront services that limit branding flexibility, customer communication, and customization.
 
-TEAZO addresses this issue by providing a dedicated, customizable business website that allows the owner to:
-- Control branding and customer experience
-- Manage menu content dynamically
-- Improve visibility and online engagement
-- Build a scalable foundation for future growth
+### Administration Portal
 
-The system is developed using modern full-stack web technologies with a focus on maintainability, responsive design, and cloud deployment.
+See the administrator login and navigation through the tools used to
+manage the website.
 
----
 
-# Tech Stack
 
-### Frontend
-- Next.js (App Router)
-- React
-- TypeScript
-- Tailwind CSS
+## Features
 
-### Backend
-- Next.js API Routes
-- Server-side rendering / API integration
+### Public Website
 
-### Authentication
-- Google SSO Authentication
+- Responsive pages for desktop and mobile devices.
+- Menu browsing with item details and customization.
+- Shopping cart and Square-hosted checkout.
+- A static PDF menu.
+- Gallery images and videos.
+- Event information and delivery links.
+- Business information, hours, social links, and a contact form.
 
-### Cloud / Deployment
-- Vercel
-- Cloudflare R2 Storage
-- Cloudflare D1 Storage
+### Administration Portal
 
-### External Integrations
-- Square API
-- Google SSO (OAuth)
+- Protected administrator pages with role-based access.
+- Google sign-in and email/password authentication.
+- Website content management for business information, hours, social
+  links, and other public content.
+- Gallery media management.
+- Menu and event administration.
+- Administrator account management for authorized users.
 
-### Project Management
-- Atlassian Jira
-- GitHub
+## Technologies
 
----
+| Area | Technologies |
+| --- | --- |
+| Frontend | Next.js App Router, React, TypeScript, Tailwind CSS |
+| Backend | Next.js route handlers and Cloudflare Worker |
+| Database | Cloudflare D1 |
+| File storage | Cloudflare R2 |
+| Authentication | NextAuth/Auth.js, Google OAuth, email and password |
+| Ordering | Square API and Square-hosted checkout |
+| Email | Brevo |
+| Bot protection | Cloudflare Turnstile |
+| Hosting | Vercel and Cloudflare |
+| Testing | Vitest, React Testing Library, Playwright |
 
-# Installation
+## Getting Started
 
-## Prerequisites
+The application consists of a Next.js website and a Cloudflare Worker
+that provides access to the database and file storage. For complete
+setup instructions, including authentication, Square, environment
+variables, and troubleshooting, see the
+[Developer Guide](docs/DEV-GUIDE.md).
 
-Install:
-- Node.js (v18+ recommended)
+### Prerequisites
+
+- Node.js **22.13 or newer**
 - npm
 - Git
+- Git Bash on Windows, as recommended by the Developer Guide
 
----
+Some features require additional configuration, including Google OAuth
+credentials or a Square sandbox token. You do not need production
+credentials to set up the local database and storage.
 
-## Clone Repository
+### 1. Clone the repository
 
 ```bash
 git clone https://github.com/W-Sammy/Teazo-Site.git
 cd Teazo-Site
 ```
 
----
+### 2. Set up the local database and storage
 
-## Install Dependencies
+From the repository root:
 
 ```bash
+cd teazo-d1-proxy
 npm install
+npm run db:migrate:local
 ```
 
----
+Create a `.dev.vars` file in `teazo-d1-proxy/` containing:
 
-## Run Development Server
+```ini
+PROXY_TOKEN=local-dev-token
+```
+
+Start the local Worker:
 
 ```bash
 npm run dev
 ```
 
-Application will run at:
+Leave this terminal running. The Worker normally runs at
+`http://127.0.0.1:8787`.
 
-```bash
-http://localhost:3000
+### 3. Configure and start the website
+
+Open a second terminal. Create `teazo-site/.env.local` with:
+
+```ini
+D1_PROXY_URL=http://127.0.0.1:8787
+PROXY_TOKEN=local-dev-token
+R2_PUBLIC_BASE=http://127.0.0.1:8787/media
 ```
 
----
+The proxy token must match the value in `teazo-d1-proxy/.dev.vars`.
 
-# Testing
-
-The website uses Vitest for automated unit, API, database, and React component tests. See the [Automated Testing Guide](docs/AUTOMATED-TESTING.md) for setup, dependencies, test-writing conventions, execution commands, and limitations.
-
-Run the tests from `teazo-site/` with `npm test`.
-
-
----
-
-
-# Developer Instructions
-
-> Placeholder section for CSC 191.
-
-## Branch Workflow
+From the repository root, install the application dependencies and start
+the development server:
 
 ```bash
-main        -> production branch
-develop     -> active development
-feature/*   -> feature branches
+cd teazo-site
+npm install
+npm run dev
 ```
 
----
+Open [http://localhost:3000](http://localhost:3000).
 
-## Commit Convention
+For local administrator access, Square integration, and additional
+environment variables, follow the
+[Developer Guide](docs/DEV-GUIDE.md). Keep credentials and local
+environment files out of Git.
+
+## Testing
+
+Run the following commands from the `teazo-site/` directory.
+
+### Vitest
+
+Run the unit, component, API, and database tests:
 
 ```bash
-[TZ-101] Added login validation
-[TZ-125] Created admin dashboard layout
+npm test
 ```
 
----
+For a full run with limited worker concurrency:
 
-## Pull Request Workflow
+```bash
+npm test -- --maxWorkers=2 --reporter=dot
+```
 
-1. Create Jira ticket
-2. Create feature branch
-3. Commit changes
-4. Open pull request
-5. Request peer review
-6. Merge after approval
+### Playwright
 
----
+Install Chromium and run the browser tests:
 
-# CSC 191 Development Timeline
+```bash
+npx playwright install chromium
+npx playwright test --project=chromium
+```
 
-## Milestone 1 — Project Planning
+Some browser tests require a local database, configured content, or an
+authenticated administrator session. Playwright can start the local
+Next.js server automatically when one is not already running.
 
-- Client meetings
-- Requirements gathering
-- Jira backlog creation
-- UI brainstorming
-- System architecture planning
+Vitest and Playwright run separately. Automated tests cover selected
+workflows and do not replace manual testing of browsers and live
+integrations. See the [Automated Testing Guide](docs/AUTOMATED-TESTING.md)
+for prerequisites, individual test commands, and coverage limitations.
 
----
+## Building and Deployment
 
-## Milestone 2 — UI/UX Development
+To check a production build locally, run the following from
+`teazo-site/` after completing the required configuration:
 
-- Public pages
-- Navigation system
-- Responsive layouts
-- Branding integration
-- Login page UI
+```bash
+npm run build
+npm run start
+```
 
----
+The production website uses Vercel for the Next.js application and
+Cloudflare for the Worker, D1 database, and R2 storage. Deploying a
+separate instance requires configuring those services, their bindings,
+environment variables, authentication, and any required integrations.
 
-## Milestone 3 — Integration System
+See the [Developer Guide](docs/DEV-GUIDE.md) for the application
+configuration and the section on how changes reach production.
 
-- Google SSO integration
-- Session management
-- Role-based authentication
-- Protected admin routes
-- Database integratino
-
----
-
-## Milestone 4 — Menu & Product Features
-
-- Dynamic menu rendering
-- Product detail pages
-- Square API integration
-- Category filtering
-
----
-
-## Milestone 5 — Admin Dashboard
-
-- Admin portal
-- Content editing tools
-- Product management
-- Dashboard analytics
-
----
-
-## Milestone 6 — Testing & Optimization
-
-- Responsive testing
-- Bug fixes
-- Accessibility improvements
-- Performance optimization
-
----
-
-## Milestone 7 — Final Deployment
-
-- Production deployment
-- Documentation completion
-- Client walkthrough
-- Final presentation
-
----
-
-# Team
+## Team
 
 ### Developers
-- Sammy Wong
-- Juan Campos Romero
-- Binyi Chen
-- Kaylina Kwong
-- Ben Paepke
-- Steven Inouye
-- West Mccabe
+
+- [Sammy Wong](https://github.com/W-Sammy)
+- [Juan Campos Romero](https://github.com/Alexeitor292)
+- [Binyi Chen](https://github.com/BCHEN99767)
+- [Kaylina Kwong](https://github.com/mooneity)
+- [Ben Paepke](https://github.com/Dfectv)
+- [Steven Inouye](https://github.com/phtevesn)
+- [West Mccabe](https://github.com/West04)
 
 ### Client
-- Karen Ho — Founder & Owner
 
----
+- Karen Ho — Founder and Owner of TEAZO
 
-# License
+## Links
 
-This project is currently developed for academic and client demonstration purposes.
-
----
-
-# Links
-
-## Website
-https://teazous.com
-
-## GitHub Repository
-https://github.com/W-Sammy/Teazo-Site
-
----
-
+- **Website:** [teazous.com](https://teazous.com)
+- **Repository:** [W-Sammy/Teazo-Site](https://github.com/W-Sammy/Teazo-Site)
+- **Developer Guide:** [docs/DEV-GUIDE.md](docs/DEV-GUIDE.md)
+- **Automated Testing Guide:** [docs/AUTOMATED-TESTING.md](docs/AUTOMATED-TESTING.md)
