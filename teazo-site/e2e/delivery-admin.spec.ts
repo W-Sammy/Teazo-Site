@@ -275,8 +275,32 @@ test.describe("Admin delivery browser interactions", () => {
         await expectSave(page, () => toggle.click());
         await expect(toggle).toHaveAttribute("aria-checked", "true");
 
-        // remove test item
-        await expectSave(page, () => panel.getByRole("button", { name: "Remove Edited Delivery", exact: true }).click());
+        // Remember the number of saves before requesting deletion.
+        const savesBeforeDelete = state.writes.length;
+        const removeButton = panel.getByRole("button", { name: "Remove Edited Delivery", exact: true });
+        const dialog = page.getByRole("dialog", { name: "Delete content entry?", exact: true });
+
+        // Opening the confirmation dialog must not remove or save the item.
+        await removeButton.click();
+        await expect(dialog).toBeVisible();
+        await expect(dialog).toContainText("Are you sure you want to delete Edited Delivery?");
+        expect(state.writes).toHaveLength(savesBeforeDelete);
+
+        // Canceling deletion must preserve the item without submitting a save.
+        await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+        await expect(dialog).toBeHidden();
+        await expect(draft.name).toHaveValue("Edited Delivery");
+        await expect(panel.getByLabel("Delivery platform name", { exact: true })).toHaveCount(initialCount + 1);
+        expect(state.writes).toHaveLength(savesBeforeDelete);
+
+        // Reopen the dialog and wait for the save only after confirming deletion.
+        await removeButton.click();
+        await expect(dialog).toBeVisible();
+        expect(state.writes).toHaveLength(savesBeforeDelete);
+
+        await expectSave(page, () => dialog.getByRole("button", { name: "Delete", exact: true }).click());
+        await expect(dialog).toBeHidden();
+        expect(state.writes).toHaveLength(savesBeforeDelete + 1);
         await expect(panel.getByLabel("Delivery platform name", { exact: true })).toHaveCount(initialCount);
 
         // check whether any submitted item still has id
