@@ -6,12 +6,14 @@
  * - Owner access to maintenance resources.
  * - Direct page access restrictions for regular Admins.
  * - Authentication failure handling.
- * - User Manual placeholder rendering.
+ * - Finalized User Manual and Maintenance Manual links.
+ * - Published PDF file availability and signatures.
  * - GitHub repository link configuration.
  * - External link security attributes.
  *
  * Authentication and Next.js navigation are mocked.
  * No real sessions or external services are accessed.
+ * Published PDF files are checked on the local filesystem.
  */
 
 // @vitest-environment jsdom
@@ -31,6 +33,9 @@ import {
   screen,
   within,
 } from "@testing-library/react";
+
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 import type { ComponentProps } from "react";
 
@@ -74,6 +79,22 @@ const admin = {
   role_id: 2,
 };
 
+// Expected public document destinations and filenames.
+// These documents are approved for public access,
+// while the Maintenance page remains Owner-exclusive.
+const manuals = [
+  {
+    title: "User Manual",
+    href: "/manuals/TEAZO_User_Manual.pdf",
+    filename: "TEAZO_User_Manual.pdf",
+  },
+  {
+    title: "Maintenance Manual",
+    href: "/manuals/TEAZO_Maintenance_Manual.pdf",
+    filename: "TEAZO_Maintenance_Manual.pdf",
+  },
+] as const;
+
 // Supply an authenticated administrator with a specific role.
 // Only the role ID is used by the Maintenance page.
 function authenticateAs(
@@ -92,6 +113,23 @@ async function renderMaintenancePage() {
   const page = await AdminMaintenancePage();
 
   return render(page);
+}
+
+// Scope each PDF link lookup to its own resource card
+// because both manual links use the same accessible label.
+function getResourceCard(title: string) {
+  const heading = screen.getByRole("heading", {
+    name: title,
+    level: 2,
+  });
+
+  const card = heading.closest("section");
+
+  if (!card) {
+    throw new Error(`Resource card not found: ${title}`);
+  }
+
+  return within(card);
 }
 
 describe("Owner-exclusive Maintenance page", () => {
@@ -121,7 +159,7 @@ describe("Owner-exclusive Maintenance page", () => {
   });
 
   // The Owner may access the Maintenance page and
-  // its configured resource cards.
+  // all three configured resource cards.
   it("allows the Owner to access Maintenance", async () => {
     authenticateAs(owner);
 
@@ -138,17 +176,18 @@ describe("Owner-exclusive Maintenance page", () => {
       screen.queryByRole("alert"),
     ).toBeNull();
 
-    expect(
-      screen.getByRole("heading", {
-        name: "User Manual",
-      }),
-    ).toBeTruthy();
-
-    expect(
-      screen.getByRole("heading", {
-        name: "GitHub Repository",
-      }),
-    ).toBeTruthy();
+    for (const title of [
+      "User Manual",
+      "Maintenance Manual",
+      "GitHub Repository",
+    ]) {
+      expect(
+        screen.getByRole("heading", {
+          name: title,
+          level: 2,
+        }),
+      ).toBeTruthy();
+    }
   });
 
   // Direct page access must be denied to regular Admins,
@@ -174,29 +213,26 @@ describe("Owner-exclusive Maintenance page", () => {
   });
 
   // Unauthorized administrators must not receive the
-  // maintenance resource cards or external resource links.
+  // Maintenance page's resource cards or resource links.
+  // This does not restrict direct access to published PDFs.
   it("does not expose maintenance resources to regular Admins", async () => {
     authenticateAs(admin);
 
-    await renderMaintenancePage();
+    const { container } =
+      await renderMaintenancePage();
 
-    expect(
-      screen.queryByRole("heading", {
-        name: "Maintenance",
-      }),
-    ).toBeNull();
-
-    expect(
-      screen.queryByRole("heading", {
-        name: "User Manual",
-      }),
-    ).toBeNull();
-
-    expect(
-      screen.queryByRole("heading", {
-        name: "GitHub Repository",
-      }),
-    ).toBeNull();
+    for (const title of [
+      "Maintenance",
+      "User Manual",
+      "Maintenance Manual",
+      "GitHub Repository",
+    ]) {
+      expect(
+        screen.queryByRole("heading", {
+          name: title,
+        }),
+      ).toBeNull();
+    }
 
     expect(
       screen.queryByRole("link", {
@@ -209,6 +245,14 @@ describe("Owner-exclusive Maintenance page", () => {
         name: "Open PDF",
       }),
     ).toBeNull();
+
+    for (const manual of manuals) {
+      expect(
+        container.querySelector(
+          `a[href="${manual.href}"]`,
+        ),
+      ).toBeNull();
+    }
 
     expect(
       screen.queryByText("Coming soon"),
@@ -231,8 +275,8 @@ describe("Owner-exclusive Maintenance page", () => {
     ).toBe("/admin");
   });
 
-  // Authentication failures must prevent the page
-  // from rendering any protected resources.
+  // Authentication failures must prevent the Maintenance
+  // page from rendering any resource cards or links.
   it("propagates authentication failures without rendering resources", async () => {
     const authenticationFailure =
       new Error("Authentication required");
@@ -249,9 +293,21 @@ describe("Owner-exclusive Maintenance page", () => {
       authenticationFailure,
     );
 
+    for (const title of [
+      "User Manual",
+      "Maintenance Manual",
+      "GitHub Repository",
+    ]) {
+      expect(
+        screen.queryByRole("heading", {
+          name: title,
+        }),
+      ).toBeNull();
+    }
+
     expect(
-      screen.queryByRole("heading", {
-        name: "User Manual",
+      screen.queryByRole("link", {
+        name: "Open PDF",
       }),
     ).toBeNull();
 
@@ -274,25 +330,41 @@ describe("Owner-exclusive Maintenance page", () => {
     ).toBeTruthy();
   });
 
-  // Until the finalized PDF is available, the User Manual
-  // card must display a non-clickable placeholder.
-  it("displays Coming soon for the unavailable User Manual", async () => {
+  // Both finalized manuals must have working resource
+  // configurations pointing to their published PDF paths.
+  for (const manual of manuals) {
+    it(`links the ${manual.title} to its finalized PDF`, async () => {
+      await renderMaintenancePage();
+
+      const card = getResourceCard(manual.title);
+
+      const link = card.getByRole("link", {
+        name: "Open PDF",
+      });
+
+      expect(
+        link.getAttribute("href"),
+      ).toBe(manual.href);
+
+      expect(
+        card.queryByText("Coming soon"),
+      ).toBeNull();
+    });
+  }
+
+  // Verify that both finalized manuals are available
+  // and that no unfinished placeholders remain.
+  it("displays both finalized PDF resources without placeholders", async () => {
     await renderMaintenancePage();
 
-    const heading = screen.getByRole("heading", {
-      name: "User Manual",
-    });
-
-    const card = heading.closest("section");
-
-    expect(card).not.toBeNull();
+    expect(
+      screen.getAllByRole("link", {
+        name: "Open PDF",
+      }),
+    ).toHaveLength(2);
 
     expect(
-      within(card!).getByText("Coming soon"),
-    ).toBeTruthy();
-
-    expect(
-      within(card!).queryByRole("link"),
+      screen.queryByText("Coming soon"),
     ).toBeNull();
   });
 
@@ -309,10 +381,10 @@ describe("Owner-exclusive Maintenance page", () => {
     ).toBeNull();
 
     expect(
-      screen.queryByRole("link", {
+      screen.getAllByRole("link", {
         name: "Open PDF",
       }),
-    ).toBeNull();
+    ).toHaveLength(2);
   });
 
   // Verify the repository destination is a plain URL
@@ -331,39 +403,43 @@ describe("Owner-exclusive Maintenance page", () => {
     );
   });
 
-  // Resource links should open separately so the
+  // All resource links should open separately so the
   // Owner does not lose the current Maintenance page.
-  it("opens external resources in a new browser tab", async () => {
+  it("opens all resources in a new browser tab", async () => {
     await renderMaintenancePage();
 
-    const link = screen.getByRole("link", {
-      name: "Open GitHub Repository",
-    });
+    const links = screen.getAllByRole("link");
 
-    expect(
-      link.getAttribute("target"),
-    ).toBe("_blank");
+    expect(links).toHaveLength(3);
+
+    for (const link of links) {
+      expect(
+        link.getAttribute("target"),
+      ).toBe("_blank");
+    }
   });
 
-  // External links opened in a new tab must retain
+  // Resource links opened in a new tab must retain
   // the appropriate browser security attributes.
-  it("uses safe external link attributes", async () => {
+  it("uses safe external link attributes for all resources", async () => {
     await renderMaintenancePage();
 
-    const link = screen.getByRole("link", {
-      name: "Open GitHub Repository",
-    });
+    const links = screen.getAllByRole("link");
 
-    const relationship =
-      link.getAttribute("rel")?.split(/\s+/);
+    expect(links).toHaveLength(3);
 
-    expect(relationship).toContain("noopener");
-    expect(relationship).toContain("noreferrer");
+    for (const link of links) {
+      const relationship =
+        link.getAttribute("rel")?.split(/\s+/);
+
+      expect(relationship).toContain("noopener");
+      expect(relationship).toContain("noreferrer");
+    }
   });
 
-  // Technical developer documentation must remain
-  // outside the Owner-facing Maintenance page.
-  it("does not display developer documentation resources", async () => {
+  // Internal developer guides must remain separate from
+  // the approved Owner-facing maintenance resources.
+  it("does not display internal developer documentation resources", async () => {
     await renderMaintenancePage();
 
     for (const title of [
@@ -399,4 +475,38 @@ describe("Owner-exclusive Maintenance page", () => {
       }),
     ).toBeNull();
   });
+
+  // Check that each configured PDF is backed by an actual
+  // nonempty file with the expected PDF header and EOF marker.
+  // These checks do not replace browser rendering verification.
+  for (const manual of manuals) {
+    it(`includes a published PDF file for the ${manual.title}`, () => {
+      const filePath = resolve(
+        process.cwd(),
+        "public",
+        "manuals",
+        manual.filename,
+      );
+
+      expect(
+        existsSync(filePath),
+      ).toBe(true);
+
+      const document = readFileSync(filePath);
+
+      expect(
+        document.length,
+      ).toBeGreaterThan(0);
+
+      expect(
+        document.subarray(0, 5).toString("ascii"),
+      ).toBe("%PDF-");
+
+      expect(
+        document
+          .subarray(-1024)
+          .toString("ascii"),
+      ).toContain("%%EOF");
+    });
+  }
 });

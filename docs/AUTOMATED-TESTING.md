@@ -408,7 +408,7 @@ The following overview describes the principal functional coverage. Some workflo
 | Admin Delivery | Delivery platform add/edit/hide/show/remove, field requirements, URL and name validation, debounced saves, deletion confirmation and cancellation, server-confirmed removal, duplicate-request prevention, failure recovery, and multi-platform isolation |
 | Admin Menu | Item forms, creation, editing, deletion, refresh behavior, category display controls, validation, PDF uploads |
 | Gallery | Public image and video display, administrator List/Card View interactions, selection, editing, deletion confirmation previews, upload and replacement validation, image compression without reducing pixel dimensions, file-size boundaries, thumbnail rendering, media utilities, database queries, and public cache invalidation |
-| Events | Public Events display, administrator forms, API routes, event dates, database queries |
+| Events | Public event display, administrator forms, optional start and end dates, event status classification, date validation, sorting, dashboard event visibility, viewed notification persistence, hydration behavior, API routes, database queries, and migration integrity |
 | Checkout | Cart/customizer interactions, synchronous duplicate-submit prevention, checkout-attempt UUID validation, persistent D1 idempotency coordination, Square retry and failure handling, cart revision ownership, payment confirmation, and abandoned-checkout recovery |
 | Orders and Webhooks | Order lifecycle, Square webhook validation, category synchronization, cache invalidation, and failure scenarios |
 | Contact | Form submission, deferred notifications, recipient selection from stored Website Content, invalid or unavailable recipient handling, notification recovery, email limits, Turnstile verification, and database queries |
@@ -416,6 +416,7 @@ The following overview describes the principal functional coverage. Some workflo
 | Analytics | Dashboard queries, analytics storage, SQL behavior, cleanup procedures |
 | Authentication | Session validation, password setup/reset, password tokens, rate limiting, invitation handling; browser login/password workflows |
 | Administrator Management | Owner/Admin authorization, administrator settings, invitations, database migrations; desktop/mobile browser account workflows |
+| Maintenance | Owner-exclusive page authorization, role-based navigation, finalized User and Maintenance Manual PDF links, GitHub repository access, safe link attributes, and PDF filesystem integrity |
 | Ownership Transfer | Ownership-transfer requests, acceptance/decline, concurrency, SQL operations, notifications, UI behavior |
 | Shared database and application infrastructure | SQL fixtures, migrations, media operations, rate limits, shared validation, component loading, and service failure handling |
 
@@ -545,6 +546,23 @@ The following groups identify useful test files and directory filters for each m
 | `app/api/admin/settings/` | Account APIs and authorization |
 | `app/lib/admin-roles-migration.test.ts`, `app/lib/queries/settings.test.ts` | Role migration and settings queries |
 
+#### Owner-exclusive Maintenance and administrator navigation
+
+| Test file or filter | Main behaviors |
+|---|---|
+| `app/admin/maintenance/page.test.tsx` | Owner-only page authorization, regular Admin access restrictions, authentication failure handling, finalized PDF links, GitHub repository link, new-tab behavior, safe link attributes, and PDF filesystem integrity |
+| `app/admin/components/admin-nav-bar.test.tsx` | Role-based administrator navigation, Owner-exclusive navigation entries, Maintenance navigation visibility, and navigation state |
+
+Maintenance page tests mock administrator authentication and Next.js navigation. They verify that both finalized manuals exist in `public/manuals/` and contain the expected PDF header and end-of-file marker.
+
+The PDF filesystem checks do not establish browser rendering or direct HTTP availability. Verify these separately using the local application. Both manuals are approved for public access, while `/admin/maintenance` remains restricted to the Owner.
+
+To run the Maintenance and navigation regression from `teazo-site/`:
+
+```bash
+npx vitest run app/admin/maintenance/page.test.tsx app/admin/components/admin-nav-bar.test.tsx --maxWorkers=2
+```
+
 #### Ownership transfer
 
 | Test file or filter | Main behaviors |
@@ -606,7 +624,10 @@ The following groups identify useful test files and directory filters for each m
 
 | Test file or filter | Main behaviors |
 |---|---|
-| `app/admin/events/`, `app/(site)/components/live-events-sidebar.test.tsx` | Event forms, dates, display, and public sidebar |
+| `app/admin/events/` | Event creation, editing, deletion, optional start and end dates, date validation, status filtering, and List/Card View sorting |
+| `app/(site)/components/live-events-sidebar.test.tsx` | Public event visibility, optional date presentation, viewed notification persistence, hydration behavior, and sidebar interactions |
+| `app/admin/components/dashboard/dashboard-utils.test.ts`, `app/admin/components/dashboard/live-events.test.tsx` | Dashboard event eligibility, optional date presentation, and event editor navigation |
+| `app/lib/queries/optional-event-dates-migration.test.ts` | Nullable event dates, preservation of populated database records and associations, constraints, foreign keys, and dependent database objects |
 | `app/api/admin/events/`, `app/lib/event-` (prefix) | Event routes, API behavior, categories, and date helpers |
 | `app/lib/queries/events` (prefix) | Event queries and SQLite integration |
 
@@ -767,8 +788,10 @@ The current administrator system uses two roles:
 
 | Role ID | Role | Intended access |
 |---|---|---|
-| 1 | Owner | Site administration, content management, and administrator membership management |
-| 2 | Admin | Authorized content management without administrator membership management |
+| 1 | Owner | Site administration, content management, administrator membership management, and Maintenance page access |
+| 2 | Admin | Authorized content management without administrator membership management or Maintenance page access |
+
+The Maintenance page enforces Owner-only access server-side in addition to hiding its navigation entry from regular Admins. The User Manual and Maintenance Manual PDFs are approved public documents and can be accessed directly without authentication. Page authorization and document availability are separate concerns.
 
 Authentication tests should confirm that permissions are enforced server-side, not solely by hiding controls in the user interface.
 

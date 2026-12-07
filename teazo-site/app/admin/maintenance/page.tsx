@@ -27,7 +27,14 @@ const resources: MaintenanceResource[] = [
     title: "User Manual",
     description:
       "Learn how to manage your Teazo website and use its administrative features.",
-    href: null,
+    href: "/manuals/TEAZO_User_Manual.pdf",
+    linkLabel: "Open PDF",
+  },
+  {
+    title: "Maintenance Manual",
+    description:
+      "Access technical documentation for maintaining and supporting the Teazo website.",
+    href: "/manuals/TEAZO_Maintenance_Manual.pdf",
     linkLabel: "Open PDF",
   },
   {
